@@ -2,14 +2,122 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fdf6e3">
 <title>おえかきキャラ</title>
-<style>
-  body { margin: 0; min-height: 100vh; display: grid; place-content: center; text-align: center; padding: 24px; box-sizing: border-box; font-family: system-ui, sans-serif; background: #fffaf0; color: #443322; }
-</style>
+<meta name="description" content="手描きの絵をスマホで撮ると、ゲームのキャラクターになります。絵は端末の中だけに保存されます。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🖍️</text></svg>">
+<link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<h1>おえかきキャラ</h1>
-<p>ただいま準備中です。</p>
+<header class="top">
+  <h1><span class="logo-pen">🖍️</span>おえかきキャラ</h1>
+</header>
+
+<main>
+  <!-- ずかん -->
+  <section id="view-dex" class="view">
+    <div id="dex-empty" class="empty" hidden>
+      <p class="empty-title">まだ キャラが いないよ</p>
+      <p>白い紙に絵をかいて、スマホでとってみよう。<br>絵の大きさ・線・色で つよさが きまるよ。</p>
+      <button class="btn primary big" data-go="capture">📷 絵を とりこむ</button>
+      <button class="btn" id="btn-samples">おためしキャラを 3体 いれる</button>
+    </div>
+    <div id="dex-grid" class="grid"></div>
+    <p class="note" id="dex-note">🔒 絵は このスマホの中だけに ほぞんされます。どこにも送りません。</p>
+  </section>
+
+  <!-- とりこむ -->
+  <section id="view-capture" class="view" hidden>
+    <div id="cap-pick">
+      <h2>絵を とりこむ</h2>
+      <label class="btn primary big filebtn">📷 カメラで とる
+        <input type="file" id="file-camera" accept="image/*" capture="environment">
+      </label>
+      <label class="btn big filebtn">🖼️ しゃしんから えらぶ
+        <input type="file" id="file-library" accept="image/*">
+      </label>
+      <div class="tips">
+        <p class="tips-title">きれいに とるコツ</p>
+        <ul>
+          <li>白い紙に、こいめの線で かく</li>
+          <li>明るい場所で、紙だけが うつるように とる</li>
+          <li>紙いっぱいに 大きくかくと HPが 高くなる</li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="cap-adjust" hidden>
+      <div id="cap-result">
+        <div class="stage small-stage"><div class="doll" id="cap-doll"><span class="doll-shadow"></span></div></div>
+        <p id="cap-fail" class="warn" hidden>絵が 見つからなかったよ。「けしぐあい」を左に動かすか、はんいを えらびなおしてね。</p>
+        <div id="cap-stats" class="chips"></div>
+        <label class="field">
+          <span>けしぐあい <small>（左：うすい線ものこす　右：よごれを けす）</small></span>
+          <input type="range" id="cap-thr" min="4" max="45" value="13">
+        </label>
+        <button class="btn" id="btn-crop">✂️ つかう はんいを えらぶ</button>
+        <label class="field">
+          <span>なまえ</span>
+          <input type="text" id="cap-name" maxlength="12" autocomplete="off" enterkeyhint="done">
+        </label>
+        <button class="btn primary big" id="btn-save">ずかんに とうろく</button>
+        <button class="btn ghost" id="btn-retake">とりなおす</button>
+      </div>
+      <div id="cap-crop" hidden>
+        <p class="crop-help">絵が わくの中に入るように、かどを うごかしてね。</p>
+        <div class="crop-wrap" id="crop-wrap">
+          <canvas id="crop-canvas"></canvas>
+          <div class="crop-box" id="crop-box">
+            <i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i>
+          </div>
+        </div>
+        <button class="btn primary big" id="btn-crop-ok">これで OK</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- バトル -->
+  <section id="view-battle" class="view" hidden>
+    <div id="bt-setup">
+      <h2>おためしバトル</h2>
+      <div class="versus">
+        <button class="slot" data-slot="0"></button>
+        <span class="vs">VS</span>
+        <button class="slot" data-slot="1"></button>
+      </div>
+      <button class="btn primary big" id="btn-fight" disabled>⚔️ バトル かいし</button>
+      <p class="note" id="bt-hint"></p>
+    </div>
+    <div id="bt-arena" hidden>
+      <div class="hpbars">
+        <div class="hpbox" data-side="0"><b></b><div class="bar"><i></i></div><small></small></div>
+        <div class="hpbox right" data-side="1"><b></b><div class="bar"><i></i></div><small></small></div>
+      </div>
+      <div class="stage arena" id="arena">
+        <div class="fighter" data-side="0"></div>
+        <div class="fighter" data-side="1"></div>
+      </div>
+      <p class="battle-msg" id="bt-msg" aria-live="polite"></p>
+      <div class="row" id="bt-running"><button class="btn ghost" id="btn-fast">⏩ はやおくり</button></div>
+      <div class="row" id="bt-done" hidden>
+        <button class="btn primary" id="btn-again">もういちど</button>
+        <button class="btn" id="btn-reselect">えらびなおす</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button data-go="dex" class="on"><span>📖</span>ずかん</button>
+  <button data-go="capture" class="tab-main"><span>📷</span>とりこむ</button>
+  <button data-go="battle"><span>⚔️</span>バトル</button>
+</nav>
+
+<div id="sheet" class="sheet" hidden><div class="sheet-body" id="sheet-body"></div></div>
+<div id="toast" class="toast" hidden></div>
+<div id="busy" class="busy" hidden><span>よみこみ中…</span></div>
+
+<script type="module" src="js/app.js"></script>
 </body>
 </html>
