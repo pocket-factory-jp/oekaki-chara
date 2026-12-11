@@ -8,12 +8,12 @@
 <title>おえかきキャラ</title>
 <meta name="description" content="手描きの絵をスマホで撮ると、ゲームのキャラクターになります。絵は端末の中だけに保存されます。">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🖍️</text></svg>">
-<link rel="stylesheet" href="css/style.css?v=4">
+<link rel="stylesheet" href="css/style.css?v=5">
 </head>
 <body>
 <header class="top">
   <h1><span class="logo-pen">🖍️</span>おえかきキャラ</h1>
-  <p class="ver">バージョン 4</p>
+  <p class="ver">バージョン 5</p>
 </header>
 
 <main>
@@ -32,7 +32,7 @@
   <!-- とりこむ -->
   <section id="view-capture" class="view" hidden>
     <div id="cap-pick">
-      <h2>絵を とりこむ</h2>
+      <h2>絵や 実物を とりこむ</h2>
       <label class="btn primary big filebtn">📷 カメラで とる
         <input type="file" id="file-camera" accept="image/*" capture="environment">
       </label>
@@ -42,9 +42,9 @@
       <div class="tips">
         <p class="tips-title">きれいに とるコツ</p>
         <ul>
-          <li>白い紙に、こいめの線で かく</li>
-          <li>明るい場所で、紙だけが うつるように とる</li>
-          <li>紙いっぱいに 大きくかくと HPが 高くなる</li>
+          <li>絵は 白い紙に、こいめの線で かく</li>
+          <li>おもちゃなど 実物も とりこめる（1つだけ、大きく うつす）</li>
+          <li>明るい場所で とる。大きく うつるほど HPが 高くなる</li>
         </ul>
       </div>
     </div>
@@ -52,10 +52,14 @@
     <div id="cap-adjust" hidden>
       <div id="cap-result">
         <div class="stage small-stage"><div class="doll" id="cap-doll"><span class="doll-shadow"></span></div></div>
-        <p id="cap-fail" class="warn" hidden>絵が 見つからなかったよ。「けしぐあい」を左に動かすか、はんいを えらびなおしてね。</p>
+        <div class="seg" id="cap-mode" role="group" aria-label="とりこみかた">
+          <button data-mode="draw">✏️ 絵（白い紙）</button>
+          <button data-mode="object">🧸 実物</button>
+        </div>
+        <p id="cap-fail" class="warn" hidden>うまく 見つからなかったよ。「けしぐあい」を左に動かすか、はんいを えらびなおしてね。</p>
         <div id="cap-stats" class="chips"></div>
         <label class="field">
-          <span>けしぐあい <small>（左：うすい線ものこす　右：よごれを けす）</small></span>
+          <span>けしぐあい <small>（左：たくさん のこす　右：たくさん けす）</small></span>
           <input type="range" id="cap-thr" min="3" max="45" value="10">
         </label>
         <button class="btn" id="btn-crop">✂️ つかう はんいを えらぶ</button>
@@ -120,6 +124,6 @@
 <div id="toast" class="toast" hidden></div>
 <div id="busy" class="busy" hidden><span>よみこみ中…</span></div>
 
-<script type="module" src="js/app.js?v=4"></script>
+<script type="module" src="js/app.js?v=5"></script>
 </body>
 </html>

@@ -52,6 +52,7 @@ function prepareFull(img) {
     const chroma = Math.abs(r / sum - mr / ms) + Math.abs(gg / sum - mg / ms) + Math.abs(b / sum - mb / ms);
     if (gl[k] >= ml * 0.6 && chroma <= 0.07) { valid[k] = 1; nValid++; }
   }
+  const paper = nValid / gn; // 紙らしいブロックの割合（絵か実物かの見分けに使う）
   if (nValid === 0) valid.fill(1);
   // 使えないブロックは、まわりの使えるブロックから埋める
   for (let guard = 0; guard < gw + gh; guard++) {
@@ -110,7 +111,7 @@ function prepareFull(img) {
       d[i] = Math.round((1 - mn) * 255);
     }
   }
-  return { w, h, rgb, d };
+  return { w, h, rgb, d, paper, paperLum: ml };
 }
 
 // 細いえんぴつの線が縮小で消えないよう、大きめの画像で計算してから
@@ -130,7 +131,7 @@ export function prepare(img) {
     const o = y * w + x;
     d[o] = best; rgb[o * 3] = full.rgb[bi * 3]; rgb[o * 3 + 1] = full.rgb[bi * 3 + 1]; rgb[o * 3 + 2] = full.rgb[bi * 3 + 2];
   }
-  return { w, h, rgb, d };
+  return { w, h, rgb, d, paper: full.paper, paperLum: full.paperLum };
 }
 
 // つながった部分ごとに番号を付ける（8方向）
@@ -231,13 +232,18 @@ export function extract(prep, thr) {
     if (i < n - w) seed(i + w);
   }
   const outside = dilate(reach, w, h, R - margin);
-  // 小さなゴミを捨てる
   const mask = new Uint8Array(n);
   for (let i = 0; i < n; i++) mask[i] = outside[i] ? 0 : 1;
+  return finalize(w, h, rgb, d, mask, core, T, DEEP, 0.02);
+}
+
+// 小さなゴミを捨てて、切り抜き画像を作る
+function finalize(w, h, rgb, d, mask, core, T, tone, minFrac, edgeT = 48) {
+  const n = w * h;
   const mL = label(mask, w, h);
   let largest = 0;
   for (let k = 1; k < mL.comps.length; k++) largest = Math.max(largest, mL.comps[k].area);
-  const minArea = Math.max(16, largest * 0.02);
+  const minArea = Math.max(16, largest * minFrac);
   let count = 0, minx = w, maxx = -1, miny = h, maxy = -1;
   for (let i = 0; i < n; i++) {
     if (mask[i] && mL.comps[mL.labels[i]].area < minArea) mask[i] = 0;
@@ -266,9 +272,30 @@ export function extract(prep, thr) {
       if (xx >= 0 && yy >= 0 && xx < w && yy < h && mask[yy * w + xx]) near++;
     }
     const p = ((y - miny + pad) * cw + (x - minx + pad)) * 4;
-    out.data[p] = DEEP[rgb[i * 3]]; out.data[p + 1] = DEEP[rgb[i * 3 + 1]]; out.data[p + 2] = DEEP[rgb[i * 3 + 2]];
+    out.data[p] = tone[rgb[i * 3]]; out.data[p + 1] = tone[rgb[i * 3 + 1]]; out.data[p + 2] = tone[rgb[i * 3 + 2]];
     out.data[p + 3] = near >= 9 ? 255 : Math.max(150, Math.round(255 * near / 9));
   }
   ctx.putImageData(out, 0, 0);
-  return { canvas, raw: { w, h, rgb, d, mask, ink: core, count, minx, maxx, miny, maxy, thr: T } };
+  return { canvas, raw: { w, h, rgb, d, mask, ink: core, count, minx, maxx, miny, maxy, thr: T, edgeT } };
+}
+
+const SAME = new Uint8Array(256).map((_, v) => v);
+
+// 実物の写真用。切り抜きモデルが出した「主役らしさ」(size×size, 0〜1) から切り抜く。
+// 色は写真のまま使い、線の多さは明るさの変化から数える。
+export function extractObject(img, sal, size, thr) {
+  const w = img.width, h = img.height, n = w * h, data = img.data;
+  const rgb = new Uint8ClampedArray(n * 3), d = new Uint8Array(n), mask = new Uint8Array(n);
+  for (let y = 0; y < h; y++) {
+    const fy = Math.min(size - 1, Math.max(0, ((y + 0.5) / h) * size - 0.5)), y0 = Math.floor(fy), y1 = Math.min(size - 1, y0 + 1), ty = fy - y0;
+    for (let x = 0; x < w; x++) {
+      const fx = Math.min(size - 1, Math.max(0, ((x + 0.5) / w) * size - 0.5)), x0 = Math.floor(fx), x1 = Math.min(size - 1, x0 + 1), tx = fx - x0;
+      const v = (sal[y0 * size + x0] * (1 - tx) + sal[y0 * size + x1] * tx) * (1 - ty) + (sal[y1 * size + x0] * (1 - tx) + sal[y1 * size + x1] * tx) * ty;
+      const i = y * w + x;
+      mask[i] = v > thr ? 1 : 0;
+      rgb[i * 3] = data[i * 4]; rgb[i * 3 + 1] = data[i * 4 + 1]; rgb[i * 3 + 2] = data[i * 4 + 2];
+      d[i] = 255 - ((data[i * 4] * 77 + data[i * 4 + 1] * 150 + data[i * 4 + 2] * 29) >> 8);
+    }
+  }
+  return finalize(w, h, rgb, d, mask, mask.slice(), 0, SAME, 0.08, 10); // 写真は絵より明暗の差がゆるいので、線の基準を下げる
 }

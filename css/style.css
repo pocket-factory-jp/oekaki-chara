@@ -219,3 +219,7 @@ h2 { font-size: 18px; text-align: center; margin: 4px 0 14px; }
   .doll-img, .doll-shadow { animation-duration: 6s; }
 }
 .ver { font-size: 11px; color: var(--ink-soft); line-height: 1.2; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; border: 2.5px solid var(--ink); border-radius: 14px; overflow: hidden; background: var(--card); }
+.seg button { min-height: 46px; border: 0; background: none; font-weight: 700; cursor: pointer; color: var(--ink-soft); }
+.seg button.on { background: var(--teal); color: #fff; }
+.busy span { padding: 0 24px; text-align: center; }

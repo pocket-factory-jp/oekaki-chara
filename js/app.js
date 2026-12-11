@@ -1,8 +1,9 @@
-import { WORK, prepare, extract, autoThreshold } from './cutout.js?v=4';
-import { ELEMENTS, measure, toStats, stars, autoName } from './stats.js?v=4';
-import { simulate } from './battle.js?v=4';
-import * as store from './store.js?v=4';
-import { SAMPLES } from './samples.js?v=4';
+import { WORK, prepare, extract, extractObject, autoThreshold } from './cutout.js?v=5';
+import { SIZE, saliency } from './segment.js?v=5';
+import { ELEMENTS, measure, toStats, stars, autoName } from './stats.js?v=5';
+import { simulate } from './battle.js?v=5';
+import * as store from './store.js?v=5';
+import { SAMPLES } from './samples.js?v=5';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -122,10 +123,11 @@ function openDelete(c) {
 }
 
 // ---------- 取り込み ----------
-const cap = { src: null, crop: null, prep: null, result: null, features: null, stats: null, auto: '' };
+const cap = { src: null, crop: null, prep: null, result: null, mode: 'draw', work: null, workCanvas: null, sal: null, token: 0 };
 
 function resetCapture() {
-  Object.assign(cap, { src: null, crop: null, prep: null, result: null });
+  Object.assign(cap, { src: null, crop: null, prep: null, result: null, work: null, workCanvas: null, sal: null });
+  cap.token++;
   $('#cap-pick').hidden = false; $('#cap-adjust').hidden = true;
   $('#cap-name').value = ''; $('#cap-thr').value = 10;
 }
@@ -160,8 +162,9 @@ async function onFile(file) {
     cap.crop = { x0: 0, y0: 0, x1: 1, y1: 1 };
     $('#cap-pick').hidden = true; $('#cap-adjust').hidden = false;
     $('#cap-crop').hidden = true; $('#cap-result').hidden = false;
-    runPrepare();
+    await runPrepare(true);
   } catch (e) {
+    console.error(e);
     toast('この画像は よみこめなかったよ');
   }
   $('#busy').hidden = true;
@@ -171,7 +174,7 @@ for (const id of ['#file-camera', '#file-library']) {
 }
 
 // えらんだ範囲を作業サイズに縮めて、下ごしらえする
-function runPrepare() {
+function runPrepare(auto = false) {
   const { src, crop } = cap;
   const sx = Math.round(crop.x0 * src.width), sy = Math.round(crop.y0 * src.height);
   const sw = Math.max(8, Math.round((crop.x1 - crop.x0) * src.width)), sh = Math.max(8, Math.round((crop.y1 - crop.y0) * src.height));
@@ -181,12 +184,47 @@ function runPrepare() {
   const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high';
   x.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
   cap.prep = prepare(x.getImageData(0, 0, c.width, c.height));
-  $('#cap-thr').value = Math.round(autoThreshold(cap.prep) * 100);
+  // 実物モード用に、作業サイズの写真そのものも持っておく
+  const k2 = Math.min(1, WORK / Math.max(sw, sh));
+  const wc = document.createElement('canvas');
+  wc.width = Math.max(8, Math.round(sw * k2)); wc.height = Math.max(8, Math.round(sh * k2));
+  const wx = wc.getContext('2d', { willReadFrequently: true }); wx.imageSmoothingQuality = 'high';
+  wx.drawImage(src, sx, sy, sw, sh, 0, 0, wc.width, wc.height);
+  cap.workCanvas = wc; cap.work = wx.getImageData(0, 0, wc.width, wc.height); cap.sal = null;
+  cap.token++;
+  if (auto) return setMode(cap.prep.paper >= 0.55 && cap.prep.paperLum >= 120 ? 'draw' : 'object');
+  return setMode(cap.mode);
+}
+
+// 絵（白い紙）か、実物か。実物は切り抜きモデルを使う。
+async function setMode(mode) {
+  cap.mode = mode;
+  $$('#cap-mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+  $('#cap-thr').value = mode === 'draw' ? Math.round(autoThreshold(cap.prep) * 100) : 22;
+  if (mode === 'object' && !cap.sal) {
+    const token = cap.token, busy = $('#busy');
+    busy.firstElementChild.textContent = 'かたちを さがし中…（はじめは 少し時間がかかります）';
+    busy.hidden = false;
+    try {
+      const sal = await saliency(cap.workCanvas);
+      if (token !== cap.token) return;
+      cap.sal = sal;
+    } catch (e) {
+      console.error(e);
+      if (token !== cap.token) return;
+      toast('実物モードを よみこめなかったよ。電波のよい所で もういちど ためしてね');
+      busy.hidden = true;
+      return setMode('draw');
+    } finally {
+      busy.firstElementChild.textContent = 'よみこみ中…';
+    }
+    busy.hidden = true;
+  }
   runExtract();
 }
 
-function analyze(prep, thr) {
-  const result = extract(prep, thr);
+function analyze(prep, thr, object) {
+  const result = object ? extractObject(object.img, object.sal, SIZE, thr) : extract(prep, thr);
   if (!result) return null;
   const features = measure(result.raw);
   const stats = toStats(features);
@@ -194,7 +232,11 @@ function analyze(prep, thr) {
 }
 
 function runExtract() {
-  const r = analyze(cap.prep, $('#cap-thr').value / 100);
+  if (cap.mode === 'object' && !cap.sal) return;
+  const v = +$('#cap-thr').value;
+  const r = cap.mode === 'object'
+    ? analyze(null, Math.min(0.95, v / 45), { img: cap.work, sal: cap.sal })
+    : analyze(cap.prep, v / 100);
   cap.result = r;
   const doll = $('#cap-doll');
   doll.querySelector('.doll-img')?.remove();
@@ -212,6 +254,7 @@ function runExtract() {
 let thrRaf = 0;
 $('#cap-thr').addEventListener('input', () => { cancelAnimationFrame(thrRaf); thrRaf = requestAnimationFrame(runExtract); });
 $('#btn-retake').addEventListener('click', resetCapture);
+$('#cap-mode').addEventListener('click', (e) => { const b = e.target.closest('button[data-mode]'); if (b && b.dataset.mode !== cap.mode) setMode(b.dataset.mode); });
 
 function makeChar(r, name) {
   return {

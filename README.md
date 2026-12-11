@@ -6,7 +6,7 @@
 
 ## できること
 
-1. **取り込み**：白い紙に描いた絵をスマホで撮ると、紙の背景を計算で消してキャラ画像にします（AIは使いません）
+1. **取り込み**：白い紙に描いた絵をスマホで撮ると、紙の背景を計算で消してキャラ画像にします。おもちゃなどの実物は、端末内で動く小さな切り抜きモデルで背景を消します（写真は送信しません）
 2. **ステータス計算**：決まった式だけで数値にします。同じ画像なら必ず同じ強さです
    - 絵の大きさ → たいりょく（HP）
    - 線の多さ → こうげき
@@ -23,7 +23,13 @@
 ビルド不要の静的Webアプリです。`index.html` をWebサーバーで配信すれば動きます。
 
 - `js/cutout.js` 背景消し
+- `js/segment.js` 実物用の切り抜きモデルの呼び出し
 - `js/stats.js` 特徴の計測とステータス計算
 - `js/battle.js` バトルの計算
 - `js/store.js` 端末内への保存（IndexedDB）
 - `js/app.js` 画面
+
+## 同梱している外部のもの
+
+- `vendor/ort/` ONNX Runtime Web 1.31.1（MIT License、https://github.com/microsoft/onnxruntime ）
+- `vendor/u2netp.onnx` U²-Net 小型版（Apache License 2.0、https://github.com/xuebinqin/U-2-Net ）

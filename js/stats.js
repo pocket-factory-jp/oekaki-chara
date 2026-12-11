@@ -24,7 +24,7 @@ const BIN_ELEMENT = ['fire', 'fire', 'thunder', 'grass', 'water', 'yume'];
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 export function measure(raw) {
-  const { w, h, rgb, d, mask, ink, count, minx, maxx, miny, maxy } = raw;
+  const { w, h, rgb, d, mask, ink, count, minx, maxx, miny, maxy, edgeT = 48 } = raw;
   let edges = 0, sumX = 0, inkCount = 0, colored = 0;
   const bins = [0, 0, 0, 0, 0, 0];
   for (let y = miny; y <= maxy; y++) for (let x = minx; x <= maxx; x++) {
@@ -34,7 +34,7 @@ export function measure(raw) {
     // 線の多さ：となりと濃さが大きく変わる所を数える
     const gx = x + 1 < w ? Math.abs(d[i] - d[i + 1]) : 0;
     const gy = y + 1 < h ? Math.abs(d[i] - d[i + w]) : 0;
-    if (gx + gy > 48) edges++;
+    if (gx + gy > edgeT) edges++;
     if (!ink[i]) continue;
     inkCount++;
     const r = rgb[i * 3], g = rgb[i * 3 + 1], b = rgb[i * 3 + 2];
