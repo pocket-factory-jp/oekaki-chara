@@ -5,7 +5,7 @@ export const WORK = 480; // 作業用の長辺ピクセル数
 
 // 写真から「紙の明るさ」を場所ごとに推定し、紙との違いの大きさ(d)を求める。
 // しきい値を変えても再計算しなくて済むよう、ここまでを先に済ませておく。
-export function prepare(img) {
+function prepareFull(img) {
   const w = img.width, h = img.height, data = img.data, n = w * h;
   const lum = new Uint8Array(n);
   for (let i = 0, p = 0; i < n; i++, p += 4) {
@@ -36,16 +36,21 @@ export function prepare(img) {
     }
   }
 
-  // 絵で埋まっているブロック（暗い・色が濃い）は紙の色として使わない
-  const sorted = Array.from(gl).sort((a, b) => a - b);
-  const ref = sorted[Math.min(gn - 1, Math.floor(gn * 0.7))];
+  // 紙の色の目安＝ブロックの色の中央値（白くない紙や暗い部屋でも使えるように、決め打ちの白にしない）。
+  // それと明るさ・色みが大きく違うブロック（絵で埋まっている所）は紙の色として使わない。
+  const med = (ch) => {
+    const a = [];
+    for (let k = 0; k < gn; k++) a.push(ch < 3 ? g[k * 3 + ch] : gl[k]);
+    a.sort((x, y) => x - y);
+    return a[Math.floor(gn / 2)];
+  };
+  const mr = med(0), mg = med(1), mb = med(2), ml = med(3), ms = mr + mg + mb || 1;
   const valid = new Uint8Array(gn);
   let nValid = 0;
   for (let k = 0; k < gn; k++) {
-    const r = g[k * 3], gg = g[k * 3 + 1], b = g[k * 3 + 2];
-    const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
-    const sat = mx > 0 ? (mx - mn) / mx : 0;
-    if (gl[k] >= ref * 0.7 && sat <= 0.22) { valid[k] = 1; nValid++; }
+    const r = g[k * 3], gg = g[k * 3 + 1], b = g[k * 3 + 2], sum = r + gg + b || 1;
+    const chroma = Math.abs(r / sum - mr / ms) + Math.abs(gg / sum - mg / ms) + Math.abs(b / sum - mb / ms);
+    if (gl[k] >= ml * 0.6 && chroma <= 0.07) { valid[k] = 1; nValid++; }
   }
   if (nValid === 0) valid.fill(1);
   // 使えないブロックは、まわりの使えるブロックから埋める
@@ -108,6 +113,26 @@ export function prepare(img) {
   return { w, h, rgb, d };
 }
 
+// 細いえんぴつの線が縮小で消えないよう、大きめの画像で計算してから
+// 「いちばん濃い画素」を残して作業サイズに縮める。
+export function prepare(img) {
+  const full = prepareFull(img);
+  const f = Math.ceil(Math.max(full.w, full.h) / (WORK * 1.2));
+  if (f <= 1) return full;
+  const w = Math.floor(full.w / f), h = Math.floor(full.h / f);
+  const rgb = new Uint8ClampedArray(w * h * 3), d = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let best = -1, bi = 0;
+    for (let dy = 0; dy < f; dy++) for (let dx = 0; dx < f; dx++) {
+      const i = (y * f + dy) * full.w + x * f + dx;
+      if (full.d[i] > best) { best = full.d[i]; bi = i; }
+    }
+    const o = y * w + x;
+    d[o] = best; rgb[o * 3] = full.rgb[bi * 3]; rgb[o * 3 + 1] = full.rgb[bi * 3 + 1]; rgb[o * 3 + 2] = full.rgb[bi * 3 + 2];
+  }
+  return { w, h, rgb, d };
+}
+
 // つながった部分ごとに番号を付ける（8方向）
 function label(mask, w, h) {
   const n = w * h, labels = new Int32Array(n), stack = new Int32Array(n), comps = [null];
@@ -158,6 +183,19 @@ function dilate(src, w, h, r) {
   return out;
 }
 
+// うすいえんぴつの線も見やすいよう、切り抜き画像は少し濃くする（白は白のまま）
+const DEEP = new Uint8Array(256);
+for (let v = 0; v < 256; v++) DEEP[v] = Math.round(255 * Math.pow(v / 255, 1.7));
+
+// 紙のざらつき具合から、ちょうどよさそうなしきい値を決める（0〜1）
+export function autoThreshold(prep) {
+  const hist = new Uint32Array(256), n = prep.d.length;
+  for (let i = 0; i < n; i++) hist[prep.d[i]]++;
+  let acc = 0, v = 0;
+  for (; v < 255; v++) { acc += hist[v]; if (acc >= n * 0.6) break; }
+  return Math.max(0.07, Math.min(0.16, (v / 255) * 2 + 0.05));
+}
+
 // thr: 0〜1。小さいほどうすい線まで残す。
 export function extract(prep, thr) {
   const { w, h, rgb, d } = prep, n = w * h;
@@ -175,12 +213,14 @@ export function extract(prep, thr) {
   });
   for (let i = 0; i < n; i++) core[i] = ink[i] && !surround[inkL.labels[i]] ? 1 : 0;
 
-  // 線のすきまを少しふさいでから、ふちから紙をたどる。たどり着けない所が絵の内側。
-  const r = Math.max(2, Math.round(Math.max(w, h) / 120));
-  const closed = dilate(core, w, h, r);
-  const outside = new Uint8Array(n), stack = new Int32Array(n);
+  // はさみで切り抜くように、線のまわりを大きめにふさいでから、ふちから紙をたどる。
+  // たどり着けない所が絵。線がとぎれていても、色をぬっていなくても、中が抜けない。
+  // 最後にふさいだ分をほぼ戻し、線のまわりに白いふちを少しだけ残す（シールのような見た目）。
+  const R = Math.max(4, Math.round(Math.max(w, h) / 30)), margin = Math.max(2, Math.round(R / 4));
+  const closed = dilate(core, w, h, R);
+  const reach = new Uint8Array(n), stack = new Int32Array(n);
   let sp = 0;
-  const seed = (i) => { if (!closed[i] && !outside[i]) { outside[i] = 1; stack[sp++] = i; } };
+  const seed = (i) => { if (!closed[i] && !reach[i]) { reach[i] = 1; stack[sp++] = i; } };
   for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
   for (let y = 0; y < h; y++) { seed(y * w); seed(y * w + w - 1); }
   while (sp) {
@@ -190,22 +230,7 @@ export function extract(prep, thr) {
     if (i >= w) seed(i - w);
     if (i < n - w) seed(i + w);
   }
-  // ふさぐために太らせた分を、線は越えないようにして戻す
-  let frontier = [];
-  for (let i = 0; i < n; i++) if (outside[i]) frontier.push(i);
-  for (let it = 0; it < r * 2 && frontier.length; it++) {
-    const next = [];
-    const grow = (q) => { if (!outside[q] && !core[q]) { outside[q] = 1; next.push(q); } };
-    for (const i of frontier) {
-      const x = i % w;
-      if (x > 0) grow(i - 1);
-      if (x < w - 1) grow(i + 1);
-      if (i >= w) grow(i - w);
-      if (i < n - w) grow(i + w);
-    }
-    frontier = next;
-  }
-
+  const outside = dilate(reach, w, h, R - margin);
   // 小さなゴミを捨てる
   const mask = new Uint8Array(n);
   for (let i = 0; i < n; i++) mask[i] = outside[i] ? 0 : 1;
@@ -241,7 +266,7 @@ export function extract(prep, thr) {
       if (xx >= 0 && yy >= 0 && xx < w && yy < h && mask[yy * w + xx]) near++;
     }
     const p = ((y - miny + pad) * cw + (x - minx + pad)) * 4;
-    out.data[p] = rgb[i * 3]; out.data[p + 1] = rgb[i * 3 + 1]; out.data[p + 2] = rgb[i * 3 + 2];
+    out.data[p] = DEEP[rgb[i * 3]]; out.data[p + 1] = DEEP[rgb[i * 3 + 1]]; out.data[p + 2] = DEEP[rgb[i * 3 + 2]];
     out.data[p + 3] = near >= 9 ? 255 : Math.max(150, Math.round(255 * near / 9));
   }
   ctx.putImageData(out, 0, 0);

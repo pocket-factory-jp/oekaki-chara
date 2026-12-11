@@ -1,4 +1,4 @@
-import { WORK, prepare, extract } from './cutout.js';
+import { WORK, prepare, extract, autoThreshold } from './cutout.js';
 import { ELEMENTS, measure, toStats, stars, autoName } from './stats.js';
 import { simulate } from './battle.js';
 import * as store from './store.js';
@@ -127,7 +127,7 @@ const cap = { src: null, crop: null, prep: null, result: null, features: null, s
 function resetCapture() {
   Object.assign(cap, { src: null, crop: null, prep: null, result: null });
   $('#cap-pick').hidden = false; $('#cap-adjust').hidden = true;
-  $('#cap-name').value = ''; $('#cap-thr').value = 13;
+  $('#cap-name').value = ''; $('#cap-thr').value = 10;
 }
 
 async function decode(file) {
@@ -173,12 +173,13 @@ function runPrepare() {
   const { src, crop } = cap;
   const sx = Math.round(crop.x0 * src.width), sy = Math.round(crop.y0 * src.height);
   const sw = Math.max(8, Math.round((crop.x1 - crop.x0) * src.width)), sh = Math.max(8, Math.round((crop.y1 - crop.y0) * src.height));
-  const k = Math.min(1, WORK / Math.max(sw, sh));
+  const k = Math.min(1, (WORK * 2) / Math.max(sw, sh));
   const c = document.createElement('canvas');
   c.width = Math.max(8, Math.round(sw * k)); c.height = Math.max(8, Math.round(sh * k));
   const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high';
   x.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
   cap.prep = prepare(x.getImageData(0, 0, c.width, c.height));
+  $('#cap-thr').value = Math.round(autoThreshold(cap.prep) * 100);
   runExtract();
 }
 
@@ -276,7 +277,8 @@ $('#btn-samples').addEventListener('click', async () => {
   for (const s of SAMPLES) {
     const cv = s.draw();
     const img = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height);
-    const r = analyze(prepare(img), 0.13);
+    const prep = prepare(img);
+    const r = analyze(prep, Math.round(autoThreshold(prep) * 100) / 100);
     if (!r) continue;
     const c = makeChar(r, s.name);
     await store.put(c); chars.push(c);
