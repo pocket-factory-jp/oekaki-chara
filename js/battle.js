@@ -1,5 +1,5 @@
 // 1対1の自動バトル。先に結果（できごとの列）を計算し、画面側はそれを順に再生する。
-import { ELEMENTS } from './stats.js';
+import { ELEMENTS } from './stats.js?v=3';
 
 export function effectiveness(att, def) {
   if (ELEMENTS[att].beats.includes(def)) return 1.3;

@@ -1,8 +1,8 @@
-import { WORK, prepare, extract, autoThreshold } from './cutout.js';
-import { ELEMENTS, measure, toStats, stars, autoName } from './stats.js';
-import { simulate } from './battle.js';
-import * as store from './store.js';
-import { SAMPLES } from './samples.js';
+import { WORK, prepare, extract, autoThreshold } from './cutout.js?v=3';
+import { ELEMENTS, measure, toStats, stars, autoName } from './stats.js?v=3';
+import { simulate } from './battle.js?v=3';
+import * as store from './store.js?v=3';
+import { SAMPLES } from './samples.js?v=3';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];

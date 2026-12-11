@@ -218,3 +218,4 @@ h2 { font-size: 18px; text-align: center; margin: 4px 0 14px; }
 @media (prefers-reduced-motion: reduce) {
   .doll-img, .doll-shadow { animation-duration: 6s; }
 }
+.ver { font-size: 11px; color: var(--ink-soft); line-height: 1.2; }
