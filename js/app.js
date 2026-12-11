@@ -1,8 +1,8 @@
-import { WORK, prepare, extract, autoThreshold } from './cutout.js?v=3';
-import { ELEMENTS, measure, toStats, stars, autoName } from './stats.js?v=3';
-import { simulate } from './battle.js?v=3';
-import * as store from './store.js?v=3';
-import { SAMPLES } from './samples.js?v=3';
+import { WORK, prepare, extract, autoThreshold } from './cutout.js?v=4';
+import { ELEMENTS, measure, toStats, stars, autoName } from './stats.js?v=4';
+import { simulate } from './battle.js?v=4';
+import * as store from './store.js?v=4';
+import { SAMPLES } from './samples.js?v=4';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -144,6 +144,8 @@ function toCanvas(img, maxSide) {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(iw * k)); c.height = Math.max(1, Math.round(ih * k));
   const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+  // 背景が透明な画像（PNGなど）は、透明部分が黒として読まれてしまうので、先に白い紙をしく
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
   x.drawImage(img, 0, 0, c.width, c.height);
   return c;
 }
